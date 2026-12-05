@@ -2,6 +2,7 @@ package com.campus.express.message;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.campus.express.common.Paging;
 import com.campus.express.message.mapper.MessageMapper;
 import com.campus.express.order.Order;
 import com.campus.express.order.OrderStatus;
@@ -35,7 +36,7 @@ public class MessageService {
     }
 
     public List<Message> list(Long userId, int page, int size) {
-        Page<Message> result = messageMapper.selectPage(new Page<>(page, size),
+        Page<Message> result = messageMapper.selectPage(Paging.of(page, size),
                 new LambdaQueryWrapper<Message>()
                         .eq(Message::getUserId, userId)
                         .orderByDesc(Message::getCreatedAt));

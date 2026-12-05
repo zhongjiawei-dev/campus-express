@@ -8,6 +8,7 @@ import com.campus.express.common.ErrorCode;
 import com.campus.express.common.JwtUtil;
 import com.campus.express.common.LoginUser;
 import com.campus.express.common.MaskUtil;
+import com.campus.express.common.Paging;
 import com.campus.express.complaint.Complaint;
 import com.campus.express.complaint.mapper.ComplaintMapper;
 import com.campus.express.courier.Courier;
@@ -99,17 +100,32 @@ public class AdminService {
     public Page<Order> orders(String status, String keyword, int page, int size) {
         LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<>();
         if (status != null && !status.isBlank()) {
-            wrapper.eq(Order::getStatus, Integer.parseInt(status));
+            wrapper.eq(Order::getStatus, parseStatus(status));
         }
         if (keyword != null && !keyword.isBlank()) {
-            wrapper.like(Order::getOrderNo, keyword);
+            wrapper.like(Order::getOrderNo, keyword.trim());
         }
         wrapper.orderByDesc(Order::getCreatedAt);
-        return orderMapper.selectPage(new Page<>(page, size), wrapper);
+        return orderMapper.selectPage(Paging.of(page, size), wrapper);
+    }
+
+    /**
+     * 状态码只接受 10 的整数倍，非法值统一走参数错误，不再抛 NumberFormatException 变成「系统异常」。
+     */
+    private Integer parseStatus(String status) {
+        try {
+            int code = Integer.parseInt(status.trim());
+            if (code < 0 || code > 1000) {
+                throw new NumberFormatException();
+            }
+            return code;
+        } catch (NumberFormatException e) {
+            throw new BizException(ErrorCode.PARAM_ERROR, "订单状态参数不合法：" + status);
+        }
     }
 
     public IPage<Map<String, Object>> users(int page, int size) {
-        Page<User> result = userMapper.selectPage(new Page<>(page, size),
+        Page<User> result = userMapper.selectPage(Paging.of(page, size),
                 new LambdaQueryWrapper<User>().orderByDesc(User::getCreatedAt));
         return result.convert(user -> {
             Map<String, Object> view = new LinkedHashMap<>();
@@ -130,7 +146,7 @@ public class AdminService {
             wrapper.eq(Courier::getAuditStatus, auditStatus);
         }
         wrapper.orderByDesc(Courier::getCreatedAt);
-        return courierMapper.selectPage(new Page<>(page, size), wrapper);
+        return courierMapper.selectPage(Paging.of(page, size), wrapper);
     }
 
     public List<PriceRule> priceRules() {
@@ -171,7 +187,7 @@ public class AdminService {
             wrapper.eq(Withdraw::getStatus, status);
         }
         wrapper.orderByDesc(Withdraw::getCreatedAt);
-        return withdrawMapper.selectPage(new Page<>(page, size), wrapper);
+        return withdrawMapper.selectPage(Paging.of(page, size), wrapper);
     }
 
     @Transactional
@@ -185,7 +201,7 @@ public class AdminService {
             wrapper.eq(Complaint::getStatus, status);
         }
         wrapper.orderByDesc(Complaint::getCreatedAt);
-        return complaintMapper.selectPage(new Page<>(page, size), wrapper);
+        return complaintMapper.selectPage(Paging.of(page, size), wrapper);
     }
 
     @Transactional

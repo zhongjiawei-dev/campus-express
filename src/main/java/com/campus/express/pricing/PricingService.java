@@ -49,8 +49,10 @@ public class PricingService {
         if (rule == null) {
             rule = defaultRule(command.orderType());
         }
+        // 优惠金额只能由服务端在核销优惠券后写入，客户端传入的 discount 一律忽略，
+        // 否则学生可以自行传 discount=100 把订单压到最低价。
         return FreightCalculator.calculate(rule, command.weightGram(), meters, command.expectTime(),
-                command.insured(), command.declaredValue(), command.discount());
+                command.insured(), command.declaredValue(), BigDecimal.ZERO);
     }
 
     /** 数据库无规则时的兜底配置，与方案默认口径一致 */

@@ -2,12 +2,12 @@ package com.campus.express.order;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campus.express.common.AesUtil;
 import com.campus.express.common.BizException;
 import com.campus.express.common.ErrorCode;
 import com.campus.express.common.LoginUser;
 import com.campus.express.common.MaskUtil;
+import com.campus.express.common.Paging;
 import com.campus.express.common.SensitiveWordFilter;
 import com.campus.express.complaint.Complaint;
 import com.campus.express.complaint.mapper.ComplaintMapper;
@@ -99,7 +99,7 @@ public class OrderService {
         PriceResult price = pricingService.quote(userId, new QuoteCommand(
                 request.stationId(), request.orderType(), request.weightGram(), request.addressId(),
                 address.getLat(), address.getLng(), expectStart,
-                Boolean.TRUE.equals(request.insured()), request.declaredValue(), request.discount()));
+                Boolean.TRUE.equals(request.insured()), request.declaredValue(), BigDecimal.ZERO));
 
         Order order = new Order();
         order.setOrderNo(genOrderNo(station.getId()));
@@ -161,18 +161,23 @@ public class OrderService {
             throw new BizException(ErrorCode.FORBIDDEN);
         }
         if (order.getStatus() != OrderStatus.PENDING_PAY.getCode()) {
+            // 已经有支付流水号的，说明是重复提交，统一回「重复支付」，别让前端猜状态
+            if (order.getPayNo() != null) {
+                throw new BizException(ErrorCode.PAY_DUPLICATED);
+            }
             throw new BizException(ErrorCode.ORDER_STATE_ILLEGAL, "订单当前不可支付");
         }
-        if (order.getPayTime() != null) {
+        int payType = order.getPayType() == null ? 1 : order.getPayType();
+        String payNo = "MOCK" + System.currentTimeMillis() + ThreadLocalRandom.current().nextInt(1000);
+        // 先抢占支付权再扣款：pay_no 由 NULL 单向写入，并发下只有一个请求能占到。
+        // 占不到说明这笔订单已经被另一个请求处理，直接抛「重复支付」，不再走扣款。
+        int claimed = orderMapper.claimPay(orderNo, payNo, payType, order.getTotalFee());
+        if (claimed != 1) {
             throw new BizException(ErrorCode.PAY_DUPLICATED);
         }
-        int payType = order.getPayType() == null ? 1 : order.getPayType();
         if (payType == 1) {
             walletService.debit(userId, order.getTotalFee(), 2, orderNo, "订单支付");
         }
-        String payNo = "MOCK" + System.currentTimeMillis() + ThreadLocalRandom.current().nextInt(1000);
-        orderMapper.updatePayInfo(orderNo, payNo, payType);
-        orderMapper.updatePayFee(orderNo, order.getTotalFee());
         return stateService.fire(orderNo, OrderEvent.PAY, Operator.user(userId), "支付成功");
     }
 
@@ -252,6 +257,9 @@ public class OrderService {
         if (!courier.getId().equals(order.getCourierId())) {
             throw new BizException(ErrorCode.FORBIDDEN, "只能操作自己接的订单");
         }
+        if (order.getStatus() != OrderStatus.PICKED.getCode()) {
+            throw new BizException(ErrorCode.ORDER_STATE_ILLEGAL, "订单当前不可送达");
+        }
         orderMapper.updateDeliverPhoto(orderNo, photoUrl);
         return stateService.fire(orderNo, OrderEvent.DELIVER, Operator.courier(userId, courier.getId()),
                 "已上传送达凭证");
@@ -309,7 +317,7 @@ public class OrderService {
         LambdaQueryWrapper<Order> wrapper = new LambdaQueryWrapper<Order>().eq(Order::getUserId, userId);
         applyGroup(wrapper, group);
         wrapper.orderByDesc(Order::getCreatedAt);
-        return orderMapper.selectPage(new Page<>(page, size), wrapper).convert(this::orderView);
+        return orderMapper.selectPage(Paging.of(page, size), wrapper).convert(this::orderView);
     }
 
     public IPage<Map<String, Object>> listCourier(Long userId, String group, int page, int size) {
@@ -318,7 +326,7 @@ public class OrderService {
                 .eq(Order::getCourierId, courier.getId());
         applyGroup(wrapper, group);
         wrapper.orderByDesc(Order::getCreatedAt);
-        return orderMapper.selectPage(new Page<>(page, size), wrapper).convert(this::orderView);
+        return orderMapper.selectPage(Paging.of(page, size), wrapper).convert(this::orderView);
     }
 
     public IPage<Map<String, Object>> hall(String sort, Long stationId, int page, int size) {
@@ -333,12 +341,33 @@ public class OrderService {
             case "distance_asc" -> wrapper.orderByAsc(Order::getDistanceM);
             default -> wrapper.orderByDesc(Order::getCreatedAt);
         }
-        return orderMapper.selectPage(new Page<>(page, size), wrapper).convert(order -> {
+        IPage<Order> result = orderMapper.selectPage(Paging.of(page, size), wrapper);
+        // 站点名一次批量取回，避免每条订单都回表查一次站点（N+1）
+        Map<Long, String> stationNames = stationNameMap(result.getRecords());
+        return result.convert(order -> {
             Map<String, Object> view = orderView(order);
-            Station station = stationMapper.selectById(order.getStationId());
-            view.put("stationName", station == null ? "" : station.getName());
+            view.put("stationName", stationNames.getOrDefault(order.getStationId(), ""));
             return view;
         });
+    }
+
+    private Map<Long, String> stationNameMap(List<Order> orders) {
+        if (orders == null || orders.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> stationIds = orders.stream()
+                .map(Order::getStationId)
+                .filter(java.util.Objects::nonNull)
+                .distinct()
+                .toList();
+        if (stationIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, String> names = new LinkedHashMap<>();
+        for (Station station : stationMapper.selectBatchIds(stationIds)) {
+            names.put(station.getId(), station.getName() == null ? "" : station.getName());
+        }
+        return names;
     }
 
     // ---------------------------------------------------------------- 售后

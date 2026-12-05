@@ -12,9 +12,18 @@ new Vue({
       loginError: '',
 
       types: [
-        { value: 1, name: '普通件', desc: '文件、衣物、日用品', extra: 0 },
-        { value: 2, name: '大件', desc: '行李箱、被褥、整箱水', extra: 5 },
-        { value: 3, name: '生鲜冷链', desc: '水果、乳制品、冷冻食品', extra: 3 }
+        {
+          value: 1, name: '普通件', desc: '文件、衣物、日用品', extra: 0,
+          icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7.5 12 3l9 4.5v9L12 21 3 16.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/></svg>'
+        },
+        {
+          value: 2, name: '大件', desc: '行李箱、被褥、整箱水', extra: 5,
+          icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8h18v3H3z"/><path d="M5 11v9h14v-9"/><path d="M9 8V4h6v4"/></svg>'
+        },
+        {
+          value: 3, name: '生鲜冷链', desc: '水果、乳制品、冷冻食品', extra: 3,
+          icon: '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v20M4.5 6.5l15 11M19.5 6.5l-15 11"/><path d="M9 4l3 3 3-3M9 20l3-3 3 3"/></svg>'
+        }
       ],
       stations: [],
       addresses: [],
@@ -87,6 +96,18 @@ new Vue({
         hall: '接单大厅',
         mine: '个人中心'
       }[this.view] || '校园快递代取';
+    },
+
+    /** 详情页顶部进度条节点 */
+    progressNodes() {
+      return ['已下单', '已支付', '已接单', '已取件', '已送达', '已完成'];
+    },
+
+    /** 当前处于第几个节点；取消 / 退款 / 售后返回 -1，不展示进度条 */
+    progressStep() {
+      const status = this.detail && this.detail.order ? this.detail.order.status : null;
+      const map = { 10: 0, 20: 1, 30: 2, 40: 3, 50: 4, 60: 5 };
+      return map[status] === undefined ? -1 : map[status];
     }
   },
 
@@ -106,6 +127,26 @@ new Vue({
   methods: {
     fmt(value) {
       return fmtTime(value);
+    },
+
+    /** 金额统一保留两位小数，避免 ¥3 / ¥8 这种没有角分的展示 */
+    money(value) {
+      return Number(value || 0).toFixed(2);
+    },
+
+    /** 订单状态对应的配色，与 app.css 里的 .status-pill.* 一一对应 */
+    statusClass(status) {
+      return {
+        10: 'amber', 20: 'blue', 30: 'indigo', 40: 'cyan',
+        50: 'teal', 60: 'green', 70: 'gray', 80: 'amber',
+        90: 'gray', 100: 'red'
+      }[status] || 'gray';
+    },
+
+    /** 代取员完成后到手金额：平台抽成 10%，与后端 COURIER_SHARE 保持一致 */
+    courierIncome(totalFee) {
+      const value = Number(totalFee || 0) * 0.9;
+      return value.toFixed(2);
     },
 
     async loginAs(code) {
@@ -164,9 +205,14 @@ new Vue({
 
     async loadBase() {
       try {
-        const results = await Promise.all([api.get('/stations'), api.get('/addresses')]);
+        const results = await Promise.all([
+          api.get('/stations'),
+          api.get('/addresses'),
+          api.get('/wallet')
+        ]);
         this.stations = results[0];
         this.addresses = results[1];
+        this.wallet = results[2];
         if (!this.form.stationId && this.stations.length) {
           this.form.stationId = this.stations[0].id;
         }

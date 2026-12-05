@@ -5,15 +5,27 @@
 - 后端：Spring Boot 3.2.5 / Java 17 / MyBatis-Plus 3.5.7 / JWT / H2（演示）或 MySQL 8（生产）
 - Web 端：Vue 2.6 + Element UI 2.15（响应式 H5，手机和电脑浏览器都能用，无需 Node 构建）
 - 管理后台：单页 HTML，Vue 3 + Element Plus（CDN）
-- 测试：JUnit 5，7 个计价用例 + 6 个状态机用例
+- 测试：JUnit 5，共 16 个用例（7 个计价 + 6 个状态机 + 3 个并发回归）
+
+改造过一轮，重点补了资金与并发上的漏洞、清掉了接单大厅的 N+1，也把学生端和管理后台的界面重做了一遍，明细见文末「十三、优化记录」。
 
 ## 页面截图
 
-截图来自本地启动后的学生端和管理后台，页面由 Vue 2 + Element UI 实际渲染，不是设计稿。
+截图都是本地启动后真实渲染的页面，不是设计稿。
 
-| 学生端首页 | 管理后台登录 |
+| 学生端首页 | 我的订单 |
 |---|---|
-| <img src="docs/images/student-home.png" width="300" alt="学生工作台"> | <img src="docs/images/admin-login.png" width="300" alt="管理后台登录"> |
+| <img src="docs/images/student-home.png" width="300" alt="学生端首页"> | <img src="docs/images/student-orders.png" width="300" alt="我的订单"> |
+
+| 订单详情 | 接单大厅（代取员端） |
+|---|---|
+| <img src="docs/images/order-detail.png" width="300" alt="订单详情"> | <img src="docs/images/courier-hall.png" width="300" alt="接单大厅"> |
+
+<img src="docs/images/admin-login.jpg" width="820" alt="管理后台登录页">
+
+<img src="docs/images/admin-dashboard.jpg" width="820" alt="管理后台数据看板">
+
+<img src="docs/images/admin-orders.jpg" width="820" alt="管理后台订单管理">
 
 ## 一、目录结构
 
@@ -29,8 +41,14 @@ campus-express/
 │  └─ js/api.js / js/app.js
 ├─ sql/
 │  └─ schema-mysql.sql                # MySQL 20 张表建库脚本
+├─ scripts/                           # 复现 / 压测脚本（Node 18+，无需装依赖）
+│  ├─ quote-tamper.js                 # 折扣参数篡改验证
+│  ├─ pay-race.js                     # 并发支付重复扣款验证
+│  └─ hall-probe.js                   # 接单大厅 N+1 探针
 ├─ docs/
-│  └─ API.md                          # 接口清单与错误码
+│  ├─ API.md                          # 接口清单与错误码
+│  ├─ images/                         # README 展示用截图
+│  └─ shots/                          # 改造前后对比截图
 ├─ src/main/resources/
 │  ├─ application.yml                 # dev：H2；mysql profile：MySQL
 │  └─ schema.sql                      # H2 演示库 14 张表
@@ -182,6 +200,22 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
 
 - `FreightCalculatorTest`：3.80 / 15.20 / 10.80 三个算例，覆盖普通件、大件高峰、生鲜品类附加。
 - `OrderStateMachineTest`：合法流转、非法跳转、取消限制。
+- `OrderConcurrencyTest`：客户端折扣不生效、并发支付只扣一次钱、多人并发抢同一单只成功一次。
+
+合计 16 个用例，全部通过：
+
+```
+Tests run: 16, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+接口层的问题可以用 `scripts/` 下的脚本复查（需要 Node 18+，后端先启动）：
+
+```powershell
+node scripts/quote-tamper.js      # 折扣参数不应影响成交价
+node scripts/pay-race.js 12       # 12 并发支付，只成功一次、只扣一次
+node scripts/hall-probe.js 10     # 造 10 条待接单，观察大厅耗时与 SQL 次数
+```
 
 ## 十一、还没做的部分
 
@@ -205,3 +239,67 @@ $env:JAVA_HOME = "C:\Program Files\Java\jdk-17"
 | 后台空白 | CDN 未加载 | 检查网络，或本地化 Element Plus 资源 |
 | 控制台中文乱码 | Windows 终端编码 | 不影响功能，可 `chcp 65001` |
 | MySQL 连接 1045 | root 口令未知 / 账号未建 | 按第八节建账号，或用 H2 演示 |
+
+## 十三、优化记录（2026-12-05）
+
+改之前先把问题复现了一遍，改完用同一套脚本再跑一次对比。所有数据都能在本机重跑出来。
+
+### 1. 客户端可以自己改价钱（安全）
+
+`/orders` 和 `/price/quote` 会把请求体里的 `discount` 直接减进运费，学生传 `discount=100` 就能把 3.00 元的订单压到最低收费 2.00 元。
+
+- 复现：`{"discount":100}` → `totalFee=2.00`，`discountAmount=100`
+- 修复：`PricingService` 不再采信客户端折扣，优惠金额只能由服务端核销优惠券后写入；`FreightCalculator` 另外把优惠上限压到应付金额本身，避免负数运费。
+- 复现脚本：`node scripts/quote-tamper.js`
+
+### 2. 并发支付返回的语义不对（资金链路）
+
+同一订单并发发起 12 次支付，钱确实只扣了一次（整段扣款在事务里，状态机兜底回滚），但 11 个失败请求里有 2 个返回「订单状态不允许该操作」，前端没法区分「重复提交」和「状态异常」。
+
+- 修复：`OrderService.pay` 改成**先抢占、再扣款**——`claimPay` 用 `WHERE status=10 AND pay_no IS NULL` 把 `pay_no` 从 NULL 单向写成流水号，抢到才扣钱；抢不到的请求统一返回 `40004 重复支付`。
+- 复测：12 并发 → 成功 1 次，11 次全部 `40004`，钱包扣款 3.00 元（等于订单金额）。
+
+### 3. 接单大厅 N+1 查询（性能）
+
+`hall()` 拿到一页订单后，在 `convert` 里对每条订单单独 `stationMapper.selectById`。
+
+- 复现：16 条待接单 → 一次请求打了 **16 次** 站点查询（H2 上 47.9 ms）
+- 修复：`selectBatchIds` 一次批量取回站点名，再用 Map 回填
+- 复测：同样是 16 条 → **0 次** 单条站点查询，耗时 23.9 ms
+
+### 4. 分页参数传负数会绕过上限（健壮性）
+
+`PaginationInnerInterceptor.maxLimit` 只挡上限，`size=-1` 在 MyBatis-Plus 里表示「不分页」，一次把整张订单表捞出来。
+
+- 修复：新增 `common/Paging`，`page` 至少 1、`size` 收敛到 1–100，订单、钱包流水、消息、后台各列表统一走它
+- 复测：`/orders/hall?size=-1` → 只返回 10 条
+
+### 5. 后台按非法状态筛选会报「系统异常」（健壮性）
+
+`/admin/orders?status=abc` 触发 `Integer.parseInt` 的 `NumberFormatException`，被兜底成 90001。
+
+- 修复：`AdminService.parseStatus` 只接受合法状态码，其余抛 `10001 参数错误`
+- 复测：`status=abc` → `code=10001，message=订单状态参数不合法：abc`
+
+### 6. 抢单锁会随订单量一直涨（内存）
+
+`MemoryGrabLock` 只在抢单失败时 `unlock`，抢成功的订单会在 `ConcurrentHashMap` 里留一条记录，而惰性过期要等同一个 key 被再次访问，订单号唯一等于永不回收。
+
+- 修复：加 `@Scheduled` 每分钟清理过期条目（`app.grab.purge-interval-ms` 可调）
+
+### 7. 界面重做（学生端 / 代取员端 / 管理后台）
+
+- 学生端与代取员端：统一设计令牌（品牌绿、状态色板、圆角与阴影分级），首页换成「钱包余额 + 可用站点」概览卡，站点改成横向卡片选择，快递类型加了图标；订单卡按状态上色，详情页顶部补了 6 节点进度条（已下单 → 已支付 → 已接单 → 已取件 → 已送达 → 已完成）；列表加载改成骨架屏，空列表给插画；底部导航换成线性图标
+- 管理后台按「深色侧栏 + 彩色指标卡」重做：侧栏改深绿渐变、菜单配线性图标并在待办菜单上挂数字角标；顶部四张指标卡（今日订单 / 今日交易额 / 7 日交易额 / 7 日活跃）带图标色块和口径小标签；中间一条待办快捷入口（待接单、待审核代取员、待提现、待投诉，点一下跳到对应页）
+- 看板图表：订单状态换成环形图（纯 `conic-gradient`，不引图表库）+ 双列图例，代取员 Top 5 换成「名次徽章 + 首字头像 + 进度条」；底部补「最近订单」表格，可直接跳去订单管理
+- 订单状态胶囊按状态分色（待接单蓝、已接单紫、已取件青、已送达绿、已完成深绿、已取消灰、售后红），跟环形图同一套色板
+- 登录页改成左右分栏：左边品牌主张与技术栈标签，右边登录卡；窄屏自动收成单栏
+- 后台表格列错位的根因：`admin/index.html` 是单页 HTML + in-DOM 模板，原来 47 处组件写成了自闭合的 `<el-table-column ... />`。浏览器解析 HTML 时不吃自闭合，后面的列会被当成前面列的子节点，于是「订单号」变成 `colspan=4` 的合并表头，列宽整体错开、姓名列看不到——这也是最初「Top5 表格渲染塌陷」的真实原因。改成成对标签后，订单管理、定价规则、代取员审核、提现、投诉五张表列宽全部对齐
+- 金额统一保留两位小数（原来会出现 `¥3`、`¥8`、`¥6.6`）
+
+### 8. 回归用例
+
+新增 `OrderConcurrencyTest`，把上面几件事钉成测试：折扣不生效、并发支付只扣一次且失败统一 `40004`、8 个代取员并发抢同一单只成功 1 次。跑 `mvn test` 即可复现。
+
+> 对照图：`docs/shots/` 下 `before-*.png` 是改造前、`after-*.png` 是改造后，同一套 Playwright 脚本、同一份演示数据拍的（首页、接单大厅、后台看板三个页面）。
+

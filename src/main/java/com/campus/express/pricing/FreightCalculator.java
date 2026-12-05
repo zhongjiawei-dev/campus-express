@@ -50,10 +50,14 @@ public final class FreightCalculator {
                     .max(nz(rule.getInsureMinFee(), "0.50"));
         }
 
-        BigDecimal discountAmount = discount == null ? BigDecimal.ZERO : discount.max(BigDecimal.ZERO);
+        BigDecimal gross = base.add(weightFee).add(distanceFee).add(peakFee)
+                .add(typeExtra).add(insureFee);
+        // 优惠不能超过应付金额本身，避免出现负数运费
+        BigDecimal discountAmount = discount == null
+                ? BigDecimal.ZERO
+                : discount.max(BigDecimal.ZERO).min(gross);
 
-        BigDecimal sum = base.add(weightFee).add(distanceFee).add(peakFee)
-                .add(typeExtra).add(insureFee).subtract(discountAmount);
+        BigDecimal sum = gross.subtract(discountAmount);
         BigDecimal total = sum.max(nz(rule.getMinFee(), "2.00"))
                 .min(nz(rule.getMaxFee(), "50.00"))
                 .setScale(2, RoundingMode.HALF_UP);

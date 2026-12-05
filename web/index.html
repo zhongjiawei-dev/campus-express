@@ -3,62 +3,106 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0C4F3C" />
   <title>校园快递代取</title>
   <link rel="stylesheet" href="https://unpkg.com/element-ui@2.15.14/lib/theme-chalk/index.css" />
   <link rel="stylesheet" href="css/app.css" />
 </head>
 <body>
 <div id="app" v-cloak>
-  <!-- 登录 -->
+
+  <!-- ============ 登录 ============ -->
   <div class="login-page" v-if="!token">
     <div class="login-brand">
+      <div class="mark">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 7.5 12 3l9 4.5v9L12 21 3 16.5z"/>
+          <path d="M3 7.5 12 12l9-4.5M12 12v9"/>
+        </svg>
+      </div>
       <h1>校园快递代取</h1>
       <p>站点代取 · 送到宿舍 · 全程可追踪</p>
     </div>
+
     <div class="login-card">
       <h2>选择演示身份</h2>
       <p class="hint">演示环境用固定身份登录；接入账号密码或学校统一身份认证后，这里替换为真实登录。</p>
+
       <div class="role-option" @click="loginAs('student')">
-        <div>
+        <div class="avatar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/>
+            <circle cx="12" cy="7" r="4"/>
+          </svg>
+        </div>
+        <div class="body">
           <div class="name">我是学生 · 下单取件</div>
           <div class="desc">林同学，钱包余额 100 元，含 1 条待接单订单</div>
         </div>
         <div class="arrow">›</div>
       </div>
-      <div class="role-option" @click="loginAs('courier')">
-        <div>
+
+      <div class="role-option courier" @click="loginAs('courier')">
+        <div class="avatar">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M5 18 3 9h18l-2 9"/>
+            <path d="M7 9V6a2 2 0 0 1 2-2h6a2 2 0 0 1 2 2v3"/>
+            <circle cx="7.5" cy="20" r="1.5"/><circle cx="16.5" cy="20" r="1.5"/>
+          </svg>
+        </div>
+        <div class="body">
           <div class="name">我是代取员 · 接单赚钱</div>
           <div class="desc">周学长，已通过实名认证，可进入接单大厅</div>
         </div>
         <div class="arrow">›</div>
       </div>
-      <div class="muted" v-if="loginLoading">正在登录…</div>
-      <div class="muted" v-if="loginError" style="color:#D9480F">{{ loginError }}</div>
+
+      <div class="muted" v-if="loginLoading" style="text-align:center;margin-top:10px">正在登录…</div>
+      <div class="muted danger-text" v-if="loginError" style="text-align:center;margin-top:10px">{{ loginError }}</div>
     </div>
+
+    <div class="login-foot">Spring Boot 3 + Vue 2 · 演示数据存于内存库，重启后重置</div>
   </div>
 
+  <!-- ============ 主体 ============ -->
   <template v-else>
     <header class="topbar">
       <div>
         <div class="title">{{ pageTitle }}</div>
         <div class="sub">{{ nickname }} · {{ role === 'COURIER' ? '认证代取员' : '在校学生' }}</div>
       </div>
-      <div class="role-tag">{{ role === 'COURIER' ? '代取员端' : '学生端' }}</div>
+      <div class="role-chip">{{ role === 'COURIER' ? '代取员端' : '学生端' }}</div>
     </header>
 
     <main class="content">
-      <!-- 首页下单 -->
+
+      <!-- ---------- 首页下单 ---------- -->
       <section v-if="view === 'home'">
+        <div class="hero">
+          <div>
+            <div class="label">钱包余额</div>
+            <div class="value"><small>¥</small>{{ wallet ? money(wallet.balance) : '0.00' }}</div>
+          </div>
+          <div class="side">
+            <div>
+              <div class="num">{{ stations.length }}</div>
+              <div class="cap">可用站点</div>
+            </div>
+            <div>
+              <div class="num">{{ addresses.length }}</div>
+              <div class="cap">收货地址</div>
+            </div>
+          </div>
+        </div>
+
         <div class="card">
           <div class="steps">
             <div class="dot" :class="{ active: step >= 1 }">1</div>
-            <div class="line"></div>
+            <div class="line" :class="{ active: step >= 2 }"></div>
             <div class="dot" :class="{ active: step >= 2 }">2</div>
-            <div class="line"></div>
+            <div class="line" :class="{ active: step >= 3 }"></div>
             <div class="dot" :class="{ active: step >= 3 }">3</div>
-            <div class="muted" style="margin-left:6px">
-              {{ step === 1 ? '选择快递' : step === 2 ? '填写信息' : '确认支付' }}
-            </div>
+            <div class="cap">{{ step === 1 ? '选择快递' : step === 2 ? '填写信息' : '确认支付' }}</div>
           </div>
 
           <template v-if="step === 1">
@@ -66,6 +110,7 @@
               <div v-for="item in types" :key="item.value" class="type-card"
                    :class="{ active: form.orderType === item.value }"
                    @click="form.orderType = item.value">
+                <div class="ico" v-html="item.icon"></div>
                 <div class="name">{{ item.name }}</div>
                 <div class="desc">{{ item.desc }}</div>
                 <div class="extra" v-if="item.extra > 0">+{{ item.extra }} 元</div>
@@ -73,13 +118,19 @@
             </div>
 
             <label class="form-label">快递站点</label>
-            <el-select v-model="form.stationId" placeholder="选择站点" style="width:100%">
-              <el-option v-for="s in stations" :key="s.id" :label="s.name" :value="s.id"></el-option>
-            </el-select>
+            <div class="station-scroll">
+              <div v-for="s in stations" :key="s.id" class="station-chip"
+                   :class="{ active: form.stationId === s.id }"
+                   @click="form.stationId = s.id">
+                <div class="n">{{ s.name }}</div>
+                <div class="m">{{ s.campus }}<span class="dot-sep">·</span>{{ s.openTime }}-{{ s.closeTime }}</div>
+              </div>
+            </div>
+            <div class="muted" v-if="!stations.length">正在加载站点…</div>
 
             <label class="form-label">取件码</label>
             <el-input v-model="form.pickupCode" maxlength="8" placeholder="4-8 位数字"></el-input>
-            <div class="muted" style="margin-top:6px">取件码仅用于代取员取件核验，平台加密存储。</div>
+            <div class="muted" style="margin-top:8px">取件码仅用于代取员取件核验，平台加密存储。</div>
 
             <div class="actions">
               <el-button type="primary" @click="nextStep">下一步</el-button>
@@ -104,18 +155,18 @@
                          :label="a.campus + ' ' + a.building + ' ' + a.roomMask"
                          :value="a.id"></el-option>
             </el-select>
-            <div class="muted" style="margin-top:6px" v-if="!addresses.length">
+            <div class="muted" style="margin-top:8px" v-if="!addresses.length">
               还没有地址，可在「我的」页添加演示地址。
             </div>
 
             <label class="form-label">备注</label>
             <el-input v-model="form.remark" maxlength="50" placeholder="如：放门口、轻拿轻放"></el-input>
 
-            <div class="row-line" style="margin-top:10px">
-              <div>
-                <div>丢件保价</div>
+            <div class="row-line" style="margin-top:14px">
+              <span>
+                丢件保价
                 <div class="muted">费率 0.8%，最低 0.5 元</div>
-              </div>
+              </span>
               <el-switch v-model="form.insured"></el-switch>
             </div>
             <div v-if="form.insured">
@@ -131,57 +182,77 @@
           </template>
 
           <template v-if="step === 3 && quote">
-            <div class="quote-line"><span>基础配送费</span><span>¥{{ quote.baseFee }}</span></div>
-            <div class="quote-line"><span>重量加价</span><span>¥{{ quote.weightFee }}</span></div>
-            <div class="quote-line"><span>距离加价（{{ quote.distanceM }} 米）</span><span>¥{{ quote.distanceFee }}</span></div>
-            <div class="quote-line" v-if="quote.peak"><span>高峰时段溢价</span><span>¥{{ quote.peakFee }}</span></div>
-            <div class="quote-line" v-if="quote.typeExtraFee > 0"><span>品类附加</span><span>¥{{ quote.typeExtraFee }}</span></div>
-            <div class="quote-line" v-if="quote.insureFee > 0"><span>保价费</span><span>¥{{ quote.insureFee }}</span></div>
-            <div class="quote-total"><span>合计</span><span class="price">¥{{ quote.totalFee }}</span></div>
-            <div class="muted" style="margin-top:8px">规则版本：{{ quote.ruleNo }}；支付方式：钱包余额（演示支付）</div>
+            <div class="quote-line"><span>基础配送费</span><b>¥{{ money(quote.baseFee) }}</b></div>
+            <div class="quote-line"><span>重量加价</span><b>¥{{ money(quote.weightFee) }}</b></div>
+            <div class="quote-line"><span>距离加价（{{ quote.distanceM }} 米）</span><b>¥{{ money(quote.distanceFee) }}</b></div>
+            <div class="quote-line" v-if="quote.peak"><span>高峰时段溢价</span><b>¥{{ money(quote.peakFee) }}</b></div>
+            <div class="quote-line" v-if="quote.typeExtraFee > 0"><span>品类附加</span><b>¥{{ money(quote.typeExtraFee) }}</b></div>
+            <div class="quote-line" v-if="quote.insureFee > 0"><span>保价费</span><b>¥{{ money(quote.insureFee) }}</b></div>
+            <div class="quote-total"><span>合计</span><span class="price">¥{{ money(quote.totalFee) }}</span></div>
+            <div class="muted" style="margin-top:10px">规则版本：{{ quote.ruleNo }}<span class="dot-sep">·</span>支付方式：钱包余额（演示支付）</div>
 
             <div class="actions">
               <el-button @click="prevStep">上一步</el-button>
               <el-button type="primary" :loading="submitLoading" @click="submitOrder">
-                确认支付 ¥{{ quote.totalFee }}
+                确认支付 ¥{{ money(quote.totalFee) }}
               </el-button>
             </div>
           </template>
         </div>
       </section>
 
-      <!-- 订单列表 -->
+      <!-- ---------- 订单列表 ---------- -->
       <section v-if="view === 'orders'">
-        <div class="card" style="padding:8px 14px">
-          <div style="display:flex;gap:8px">
-            <div v-for="tab in orderTabs" :key="tab.key"
-                 class="type-card" style="flex:1;text-align:center;padding:8px 0"
-                 :class="{ active: orderTab === tab.key }"
-                 @click="switchOrderTab(tab.key)">{{ tab.name }}</div>
+        <div class="list-head">
+          <div v-for="tab in orderTabs" :key="tab.key"
+               class="seg" :class="{ active: orderTab === tab.key }"
+               @click="switchOrderTab(tab.key)">{{ tab.name }}</div>
+        </div>
+
+        <div v-if="ordersLoading && !orders.length">
+          <div class="skeleton" v-for="n in 3" :key="n">
+            <div class="sk-line w40"></div>
+            <div class="sk-line w80"></div>
+            <div class="sk-line w60"></div>
           </div>
         </div>
 
-        <div v-if="orders.length === 0 && !ordersLoading" class="empty">暂无订单</div>
+        <div v-else-if="orders.length === 0" class="empty">
+          <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 7.5 12 3l9 4.5v9L12 21 3 16.5z"/><path d="M3 7.5 12 12l9-4.5M12 12v9"/>
+          </svg>
+          暂无订单
+        </div>
+
         <div v-for="order in orders" :key="order.orderNo" class="order-card" @click="openDetail(order.orderNo)">
           <div class="head">
-            <span>{{ order.typeText }} · {{ (order.weightGram / 1000).toFixed(1) }}kg</span>
-            <span class="status">{{ order.statusText }}</span>
+            <div class="left">
+              <span class="type">{{ order.typeText }}</span>
+              <span class="weight">{{ (order.weightGram / 1000).toFixed(1) }}kg</span>
+            </div>
+            <span class="status-pill" :class="statusClass(order.status)">{{ order.statusText }}</span>
           </div>
-          <div class="meta">订单号 {{ order.orderNo }}</div>
-          <div class="meta">{{ fmt(order.createdAt) }}<span v-if="order.distanceM"> · 约 {{ order.distanceM }} 米</span></div>
+          <div class="meta">
+            <span>{{ order.orderNo }}</span>
+          </div>
+          <div class="meta">
+            <span>{{ fmt(order.createdAt) }}</span>
+            <span class="dot-sep">·</span>
+            <span>约 {{ order.distanceM }} 米</span>
+          </div>
           <div class="foot">
             <span class="code">取件码 {{ order.pickupCodeMask }}</span>
-            <span class="price">¥{{ order.totalFee }}</span>
+            <span class="price">¥{{ money(order.totalFee) }}</span>
           </div>
         </div>
-        <div v-if="ordersLoading" class="loading-more">加载中…</div>
-        <div v-else-if="orders.length > 0" class="loading-more">
+
+        <div v-if="!ordersLoading && orders.length > 0" class="loading-more">
           <el-button v-if="ordersHasMore" size="mini" @click="loadOrders(false)">加载更多</el-button>
           <span v-else>已经到底了</span>
         </div>
       </section>
 
-      <!-- 接单大厅 -->
+      <!-- ---------- 接单大厅 ---------- -->
       <section v-if="view === 'hall'">
         <div class="card" v-if="role !== 'COURIER'">
           <div class="card-title">尚未成为代取员</div>
@@ -192,24 +263,49 @@
         </div>
 
         <template v-else>
-          <div class="card" style="padding:8px 12px">
-            <div style="display:flex;gap:6px">
-              <div v-for="sort in hallSorts" :key="sort.key"
-                   class="type-card" style="flex:1;text-align:center;padding:7px 0"
-                   :class="{ active: hallSort === sort.key }"
-                   @click="switchHallSort(sort.key)">{{ sort.name }}</div>
+          <div class="list-head">
+            <div v-for="sort in hallSorts" :key="sort.key"
+                 class="seg" :class="{ active: hallSort === sort.key }"
+                 @click="switchHallSort(sort.key)">{{ sort.name }}</div>
+          </div>
+
+          <div v-if="hallLoading && !hallOrders.length">
+            <div class="skeleton" v-for="n in 2" :key="n">
+              <div class="sk-line w40"></div>
+              <div class="sk-line w80"></div>
+              <div class="sk-line w60"></div>
             </div>
           </div>
 
-          <div v-if="hallOrders.length === 0 && !hallLoading" class="empty">当前没有待接订单</div>
-          <div v-for="order in hallOrders" :key="order.orderNo" class="order-card" @click="openDetail(order.orderNo)">
+          <div v-else-if="hallOrders.length === 0" class="empty">
+            <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+            </svg>
+            当前没有待接订单，稍后刷新看看
+          </div>
+
+          <div v-for="order in hallOrders" :key="order.orderNo" class="order-card hall-card">
             <div class="head">
-              <span>{{ order.stationName }}</span>
-              <span class="price">¥{{ order.totalFee }}</span>
+              <div class="left">
+                <span class="type">{{ order.stationName || '校园站点' }}</span>
+              </div>
+              <span class="status-pill teal">{{ order.typeText }}</span>
             </div>
-            <div class="meta">{{ order.typeText }} · {{ (order.weightGram / 1000).toFixed(1) }}kg · 约 {{ order.distanceM }} 米</div>
-            <div class="meta">预约 {{ fmt(order.expectStart) }} 至 {{ fmt(order.expectEnd) }}</div>
+            <div class="meta">
+              <span>{{ (order.weightGram / 1000).toFixed(1) }}kg</span>
+              <span class="dot-sep">·</span>
+              <span>约 {{ order.distanceM }} 米</span>
+            </div>
+            <div class="meta">
+              预约 {{ fmt(order.expectStart) }} 至 {{ fmt(order.expectEnd) }}
+            </div>
             <div class="meta" v-if="order.remark">备注：{{ order.remark }}</div>
+
+            <div class="pay-line">
+              <span class="k">完成后到手（平台抽成 10%）</span>
+              <span class="v">¥{{ courierIncome(order.totalFee) }}</span>
+            </div>
+
             <div class="actions">
               <el-button type="primary" size="small" @click.stop="grab(order.orderNo)">立即抢单</el-button>
             </div>
@@ -217,9 +313,9 @@
         </template>
       </section>
 
-      <!-- 订单详情 -->
+      <!-- ---------- 订单详情 ---------- -->
       <section v-if="view === 'detail'">
-        <div style="margin-bottom:10px">
+        <div class="back-row">
           <el-button size="small" @click="go(lastView === 'detail' ? 'orders' : lastView)">返回</el-button>
         </div>
 
@@ -227,7 +323,16 @@
           <div class="detail-head">
             <div class="status">{{ detail.statusText }}</div>
             <div class="no">订单号 {{ detail.order.orderNo }}</div>
-            <div class="fee">¥{{ detail.order.totalFee }}</div>
+            <div class="fee"><small>¥</small>{{ money(detail.order.totalFee) }}</div>
+
+            <div class="progress-track" v-if="progressStep >= 0">
+              <div v-for="(node, idx) in progressNodes" :key="node"
+                   class="node"
+                   :class="{ done: idx < progressStep, current: idx === progressStep }">
+                <div class="bullet"></div>
+                <div class="cap">{{ node }}</div>
+              </div>
+            </div>
           </div>
 
           <div class="card">
@@ -241,18 +346,18 @@
 
           <div class="card">
             <div class="card-title">收货地址</div>
-            <div style="font-weight:600">{{ detail.address.contactName }} {{ detail.address.phoneMask }}</div>
-            <div class="muted" style="margin-top:4px">
+            <div class="strong">{{ detail.address.contactName }} {{ detail.address.phoneMask }}</div>
+            <div class="muted" style="margin-top:6px">
               {{ detail.address.campus }} {{ detail.address.building }} {{ detail.address.room }}
             </div>
             <div class="muted">{{ detail.address.detail }}</div>
-            <div class="muted" v-if="detail.courierName">代取员：{{ detail.courierName }}</div>
+            <div class="muted" v-if="detail.courierName" style="margin-top:6px">代取员：{{ detail.courierName }}</div>
           </div>
 
           <div class="card">
             <div class="card-title">状态流转</div>
             <el-timeline>
-              <el-timeline-item v-for="log in logs" :key="log.id" :timestamp="fmt(log.createdAt)" color="#1F7A5C">
+              <el-timeline-item v-for="log in logs" :key="log.id" :timestamp="fmt(log.createdAt)" color="#1B8A6B">
                 <div>{{ statusText[log.toStatus] }}</div>
                 <div class="muted" v-if="log.remark">{{ log.remark }}</div>
               </el-timeline-item>
@@ -303,7 +408,7 @@
 
           <div class="card" v-if="role === 'USER'">
             <div class="card-title">订单操作</div>
-            <div class="actions" style="flex-direction:column">
+            <div class="actions stacked">
               <el-button v-if="detail.order.status === 10" type="primary" @click="pay">立即支付</el-button>
               <el-button v-if="[10,20,30].indexOf(detail.order.status) >= 0" @click="cancelOrder">取消订单</el-button>
               <el-button v-if="detail.order.status === 50" type="primary" @click="confirmReceive">确认收货</el-button>
@@ -312,17 +417,30 @@
             </div>
           </div>
         </template>
-        <div v-else class="empty">加载中…</div>
+
+        <div v-else>
+          <div class="skeleton">
+            <div class="sk-line w40"></div>
+            <div class="sk-line w80"></div>
+            <div class="sk-line w60"></div>
+            <div class="sk-line w80"></div>
+          </div>
+        </div>
       </section>
 
-      <!-- 我的 -->
+      <!-- ---------- 我的 ---------- -->
       <section v-if="view === 'mine'">
         <div class="profile-card">
           <div>
             <div class="name">{{ nickname }}</div>
             <div class="role">{{ role === 'COURIER' ? '认证代取员 · 接单中' : '在校学生' }}</div>
           </div>
-          <div>
+          <div style="display:flex;align-items:center;gap:10px">
+            <div class="avatar-lg">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+              </svg>
+            </div>
             <el-button size="mini" plain @click="logout">退出</el-button>
           </div>
         </div>
@@ -331,29 +449,51 @@
           <div class="wallet-grid">
             <div>
               <div class="label">钱包余额</div>
-              <div class="value">¥{{ wallet ? wallet.balance : 0 }}</div>
+              <div class="value accent">¥{{ wallet ? money(wallet.balance) : '0.00' }}</div>
             </div>
             <div>
               <div class="label">累计收入</div>
-              <div class="value">¥{{ wallet ? wallet.totalIncome : 0 }}</div>
+              <div class="value">¥{{ wallet ? money(wallet.totalIncome) : '0.00' }}</div>
             </div>
             <div>
               <div class="label">今日收入</div>
-              <div class="value">¥{{ todayIncome }}</div>
+              <div class="value">¥{{ money(todayIncome) }}</div>
             </div>
           </div>
-          <div class="actions">
-            <el-button size="small" @click="go('orders')">我的订单</el-button>
-            <el-button v-if="role === 'COURIER'" size="small" type="primary" @click="go('hall')">接单大厅</el-button>
-          </div>
-        </div>
 
-        <div class="card">
-          <div class="card-title">演示身份切换</div>
-          <div class="muted">用于答辩演示学生端与代取员端的完整闭环。</div>
-          <div class="actions">
-            <el-button size="small" @click="loginAs('student')">切换为学生</el-button>
-            <el-button size="small" @click="loginAs('courier')">切换为代取员</el-button>
+          <div class="quick-grid">
+            <div class="quick-item" @click="go('orders')">
+              <div class="ico">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M6 3h9l4 4v14H6z"/><path d="M9 9h6M9 13h6M9 17h4"/>
+                </svg>
+              </div>
+              <div class="cap">我的订单</div>
+            </div>
+            <div class="quick-item" @click="go(role === 'COURIER' ? 'hall' : 'home')">
+              <div class="ico">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M13 2 4 14h6l-1 8 9-12h-6z"/>
+                </svg>
+              </div>
+              <div class="cap">{{ role === 'COURIER' ? '接单大厅' : '去下单' }}</div>
+            </div>
+            <div class="quick-item" @click="loginAs(role === 'COURIER' ? 'student' : 'courier')">
+              <div class="ico">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M17 2 21 6 17 10"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 22 3 18 7 14"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/>
+                </svg>
+              </div>
+              <div class="cap">切换身份</div>
+            </div>
+            <div class="quick-item" @click="loadMine">
+              <div class="ico">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M21 12a9 9 0 1 1-3-6.7"/><path d="M21 3v6h-6"/>
+                </svg>
+              </div>
+              <div class="cap">刷新数据</div>
+            </div>
           </div>
         </div>
 
@@ -370,14 +510,17 @@
           <div class="row-line"><span>认证状态</span><span class="tag">{{ courier.auditStatus === 2 ? '已通过' : '审核中' }}</span></div>
           <div class="row-line"><span>服务时段</span><span>{{ courier.serviceStart }} - {{ courier.serviceEnd }}</span></div>
           <div class="row-line"><span>可接重量</span><span>{{ (courier.maxWeightGram / 1000).toFixed(1) }} kg</span></div>
-          <div class="row-line"><span>服务评分</span><span>{{ courier.score }} 分 / 完成 {{ courier.finishedCnt }} 单</span></div>
+          <div class="row-line"><span>服务评分</span><span>{{ courier.score }} 分 · 完成 {{ courier.finishedCnt }} 单</span></div>
         </div>
 
         <div class="card">
           <div class="card-title">收货地址</div>
-          <div v-for="a in addresses" :key="a.id" style="padding:8px 0;border-bottom:1px solid #F2F3F5">
-            <div>{{ a.building }} {{ a.roomMask }} <span class="tag" v-if="a.isDefault">默认</span></div>
-            <div class="muted">{{ a.campus }} · {{ a.contactName }} {{ a.phoneMask }}</div>
+          <div v-for="a in addresses" :key="a.id" class="addr-item">
+            <div class="line1">
+              <span>{{ a.building }} {{ a.roomMask }}</span>
+              <span class="tag" v-if="a.isDefault">默认</span>
+            </div>
+            <div class="line2">{{ a.campus }} · {{ a.contactName }} {{ a.phoneMask }}</div>
           </div>
           <div class="muted" v-if="!addresses.length">还没有收货地址</div>
           <div class="actions">
@@ -386,7 +529,7 @@
         </div>
 
         <div class="card">
-          <div class="card-title">消息通知 <span class="tag" v-if="unread > 0">{{ unread }}</span></div>
+          <div class="card-title">消息通知 <span class="tag" v-if="unread > 0">{{ unread }} 条未读</span></div>
           <div v-for="msg in messages" :key="msg.id" class="msg-item">
             <div class="msg-head"><span>{{ msg.title }}</span><span class="time">{{ fmt(msg.createdAt) }}</span></div>
             <div class="body">{{ msg.content }}</div>
@@ -394,13 +537,34 @@
           <div class="muted" v-if="!messages.length">暂无消息</div>
         </div>
       </section>
+
     </main>
 
     <nav class="tabbar">
-      <div class="tab" :class="{ active: view === 'home' }" @click="go('home')">首页</div>
-      <div class="tab" :class="{ active: view === 'orders' }" @click="go('orders')">订单</div>
-      <div class="tab" :class="{ active: view === 'hall' }" @click="go('hall')">接单</div>
-      <div class="tab" :class="{ active: view === 'mine' }" @click="go('mine')">我的</div>
+      <div class="tab" :class="{ active: view === 'home' }" @click="go('home')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M3 10.5 12 3l9 7.5"/><path d="M5.5 9.5V21h13V9.5"/>
+        </svg>
+        首页
+      </div>
+      <div class="tab" :class="{ active: view === 'orders' }" @click="go('orders')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M6 3h9l4 4v14H6z"/><path d="M9 9h6M9 13h6M9 17h4"/>
+        </svg>
+        订单
+      </div>
+      <div class="tab" :class="{ active: view === 'hall' }" @click="go('hall')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M13 2 4 14h6l-1 8 9-12h-6z"/>
+        </svg>
+        接单
+      </div>
+      <div class="tab" :class="{ active: view === 'mine' }" @click="go('mine')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+        </svg>
+        我的
+      </div>
     </nav>
   </template>
 </div>

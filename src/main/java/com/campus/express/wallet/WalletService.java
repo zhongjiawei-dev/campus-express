@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.campus.express.common.BizException;
 import com.campus.express.common.ErrorCode;
 import com.campus.express.common.MaskUtil;
+import com.campus.express.common.Paging;
 import com.campus.express.wallet.mapper.WalletFlowMapper;
 import com.campus.express.wallet.mapper.WalletMapper;
 import com.campus.express.wallet.mapper.WithdrawMapper;
@@ -97,7 +98,7 @@ public class WalletService {
     }
 
     public List<WalletFlow> flows(Long userId, int page, int size) {
-        Page<WalletFlow> result = flowMapper.selectPage(new Page<>(page, size),
+        Page<WalletFlow> result = flowMapper.selectPage(Paging.of(page, size),
                 new LambdaQueryWrapper<WalletFlow>()
                         .eq(WalletFlow::getUserId, userId)
                         .orderByDesc(WalletFlow::getCreatedAt));

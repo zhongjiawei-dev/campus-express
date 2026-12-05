@@ -40,15 +40,26 @@ public interface OrderMapper extends BaseMapper<Order> {
                         @Param("toStatus") int toStatus,
                         @Param("courierId") Long courierId);
 
-    @Update("UPDATE t_order SET pay_no = #{payNo}, pay_type = #{payType}, updated_at = CURRENT_TIMESTAMP "
-            + "WHERE order_no = #{orderNo} AND status = 10 AND is_deleted = 0")
-    int updatePayInfo(@Param("orderNo") String orderNo,
-                      @Param("payNo") String payNo,
-                      @Param("payType") Integer payType);
-
-    @Update("UPDATE t_order SET pay_fee = #{fee}, updated_at = CURRENT_TIMESTAMP "
-            + "WHERE order_no = #{orderNo} AND is_deleted = 0")
-    int updatePayFee(@Param("orderNo") String orderNo, @Param("fee") BigDecimal fee);
+    /**
+     * 支付占位：把 pay_no 从 NULL 单向写成流水号，同时落 pay_fee。
+     * 只有一行被改到才算抢到这次支付权，并发下第二个请求会拿到 0 行，
+     * 从而在扣款之前就被拦下，避免同一订单重复扣钱。
+     */
+    @Update("""
+            UPDATE t_order
+               SET pay_no = #{payNo},
+                   pay_type = #{payType},
+                   pay_fee = #{fee},
+                   updated_at = CURRENT_TIMESTAMP
+             WHERE order_no = #{orderNo}
+               AND status = 10
+               AND pay_no IS NULL
+               AND is_deleted = 0
+            """)
+    int claimPay(@Param("orderNo") String orderNo,
+                 @Param("payNo") String payNo,
+                 @Param("payType") Integer payType,
+                 @Param("fee") BigDecimal fee);
 
     @Update("UPDATE t_order SET pickup_code_verified = 1, updated_at = CURRENT_TIMESTAMP "
             + "WHERE order_no = #{orderNo} AND pickup_code_verified = 0 AND is_deleted = 0")

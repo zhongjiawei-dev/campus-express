@@ -2,6 +2,7 @@ package com.campus.express.order.grab;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,5 +47,22 @@ public class MemoryGrabLock implements GrabLock {
     public void unlock(String orderNo, Long courierId) {
         locks.computeIfPresent(orderNo, (key, holder) ->
                 holder.courierId().equals(courierId) ? null : holder);
+    }
+
+    /**
+     * 抢单成功后锁会保留到 TTL 结束，惰性过期只在同一个 key 被再次访问时才生效，
+     * 订单号是唯一的，等于每个订单都会在 map 里留一条永不回收的记录。
+     * 这里按分钟扫一遍，把过期条目清掉，避免长时间运行后内存持续增长。
+     */
+    @Scheduled(fixedDelayString = "${app.grab.purge-interval-ms:60000}")
+    public void purgeExpired() {
+        long now = System.currentTimeMillis();
+        int before = locks.size();
+        locks.entrySet().removeIf(entry -> entry.getValue().expireAt() < now);
+        int removed = before - locks.size();
+        if (removed > 0) {
+            org.slf4j.LoggerFactory.getLogger(MemoryGrabLock.class)
+                    .debug("grab lock purge removed={} remaining={}", removed, locks.size());
+        }
     }
 }

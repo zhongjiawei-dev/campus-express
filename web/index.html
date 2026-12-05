@@ -224,7 +224,8 @@
           暂无订单
         </div>
 
-        <div v-for="order in orders" :key="order.orderNo" class="order-card" @click="openDetail(order.orderNo)">
+        <div v-for="order in orders" :key="order.orderNo" class="order-card"
+             :class="statusClass(order.status)" @click="openDetail(order.orderNo)">
           <div class="head">
             <div class="left">
               <span class="type">{{ order.typeText }}</span>
@@ -284,7 +285,8 @@
             当前没有待接订单，稍后刷新看看
           </div>
 
-          <div v-for="order in hallOrders" :key="order.orderNo" class="order-card hall-card">
+          <div v-for="order in hallOrders" :key="order.orderNo" class="order-card hall-card"
+               :class="statusClass(order.status)">
             <div class="head">
               <div class="left">
                 <span class="type">{{ order.stationName || '校园站点' }}</span>
